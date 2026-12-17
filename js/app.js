@@ -4,14 +4,16 @@
  * WebGPU in-browser engine (default), and external Ollama / llama.cpp engines.
  */
 
-import { LLMClient } from './api.js?v=3.4';
-import { WEBGPU_MODELS } from './webgpu.js?v=3.4';
-import { GuidesDB } from './db.js?v=3.4';
-import { EmergencyManager } from './emergency.js?v=3.4';
-import { RAGEngine } from './rag.js?v=3.4';
-import { ArchitectureDetector } from './arch.js?v=3.4';
-import { renderMarkdown, escapeHtml } from './markdown.js?v=3.4';
-import { detectInitialLanguage, getLanguage, setLanguage, t, updateDOMTranslations } from './i18n.js?v=3.4';
+import { LLMClient } from './api.js?v=3.5';
+import { WEBGPU_MODELS } from './webgpu.js?v=3.5';
+import { GuidesDB } from './db.js?v=3.5';
+import { EmergencyManager } from './emergency.js?v=3.5';
+import { RAGEngine } from './rag.js?v=3.5';
+import { ArchitectureDetector } from './arch.js?v=3.5';
+import { renderMarkdown, escapeHtml } from './markdown.js?v=3.5';
+import { detectInitialLanguage, getLanguage, setLanguage, t, updateDOMTranslations } from './i18n.js?v=3.5';
+
+const APP_VERSION = 'v3.5';
 
 // In-Memory Circular Log Buffer for Mobile UI Debugging
 export const APP_LOGS = [];
@@ -85,14 +87,19 @@ class SurvivalApp {
     this.isDownloadingGuides = false;
     this.isGenerating = false;
     this.isUserAborted = false;
+    this.swRegistration = null;
+    this.waitingWorker = null;
+    this.isCheckingUpdates = false;
+    this.updateStatusKey = 'update_status_ready';
 
     this.init();
   }
 
   async init() {
-    console.log(`[Survival LLM v3.4] Démarrage PWA (Langue: ${this.currentLanguage.toUpperCase()})...`);
+    console.log(`[Survival LLM ${APP_VERSION}] Démarrage PWA (Langue: ${this.currentLanguage.toUpperCase()} • MAJ non-bloquante)...`);
     updateDOMTranslations(this.currentLanguage);
     this.setupLanguageUI();
+    this.setupUpdateUI();
     this.setupServiceWorker();
     this.setupInstallPrompt();
     this.setupTabs();
@@ -117,8 +124,15 @@ class SurvivalApp {
 
     // Check network status
     this.updateOnlineStatus();
-    window.addEventListener('online', () => this.updateOnlineStatus());
-    window.addEventListener('offline', () => this.updateOnlineStatus());
+    window.addEventListener('online', () => {
+      this.updateOnlineStatus();
+      // Non-blocking background check when connection returns
+      this.checkForAppUpdates(false);
+    });
+    window.addEventListener('offline', () => {
+      this.updateOnlineStatus();
+      this.setUpdateStatusKey('update_status_offline');
+    });
 
     // Detect hardware architecture & WebGPU capabilities, and auto-select optimal LLM model
     this.initArchitectureDisplay();
@@ -177,6 +191,7 @@ class SurvivalApp {
     this.searchAndRenderGuides();
     this.updateEngineDisplayUI();
     this.updateOnlineStatus();
+    this.setUpdateStatusKey(this.updateStatusKey || 'update_status_ready');
 
     const sysPromptInput = document.getElementById('setting-system-prompt');
     if (sysPromptInput && (!sysPromptInput.value || sysPromptInput.value.includes('Survival LLM'))) {
@@ -278,7 +293,13 @@ class SurvivalApp {
         await this.updateEngineDisplayUI();
         await this.updateStorageStatusUI();
       } else if (navigator.onLine) {
-        console.log(`[WebGPU v3.1] 1ère utilisation en ligne : téléchargement automatique unique des ressources WebGPU (${targetModel}) vers le cache permanent...`);
+        const probe = await this.checkGitHubReachable(2500);
+        if (!probe.reachable) {
+          console.log('[WebGPU v3.5] GitHub / réseau inaccessible : téléchargement initial différé sans blocage.');
+          await this.updateEngineDisplayUI();
+          return;
+        }
+        console.log(`[WebGPU v3.5] 1ère utilisation en ligne : téléchargement automatique unique des ressources WebGPU (${targetModel}) vers le cache permanent...`);
         if (topBadge) {
           topBadge.textContent = '📥 WebGPU : Mise en cache unique (0%)';
           topBadge.className = 'badge-pill badge-warning';
@@ -297,23 +318,233 @@ class SurvivalApp {
     }
   }
 
-  setupServiceWorker() {
-    if ('serviceWorker' in navigator) {
-      let refreshing = false;
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!refreshing && !this.isGenerating && !this.api?.webgpu?.isLoading) {
-          refreshing = true;
-          window.location.reload();
+  /* ---------------- Non-blocking Update Checker & Service Worker ---------------- */
+
+  setUpdateStatusKey(key) {
+    this.updateStatusKey = key;
+    const statusEl = document.getElementById('app-update-status');
+    if (statusEl) {
+      statusEl.textContent = `${APP_VERSION} • ${t(key, this.currentLanguage)}`;
+    }
+  }
+
+  showUpdateBanner(messageKey = 'update_banner_msg') {
+    const banner = document.getElementById('update-available-banner');
+    const textEl = document.getElementById('update-banner-text');
+    if (textEl) textEl.textContent = t(messageKey, this.currentLanguage);
+    if (banner) banner.style.display = 'flex';
+  }
+
+  setupUpdateUI() {
+    const applyBtn = document.getElementById('btn-apply-app-update');
+    const dismissBtn = document.getElementById('btn-dismiss-app-update');
+    const checkBtn = document.getElementById('btn-check-updates');
+
+    if (applyBtn) {
+      applyBtn.addEventListener('click', () => {
+        if (this.waitingWorker) {
+          this.waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+        }
+        window.location.reload();
+      });
+    }
+
+    if (dismissBtn) {
+      dismissBtn.addEventListener('click', () => {
+        const banner = document.getElementById('update-available-banner');
+        if (banner) banner.style.display = 'none';
+      });
+    }
+
+    if (checkBtn) {
+      checkBtn.addEventListener('click', async () => {
+        checkBtn.disabled = true;
+        try {
+          await this.checkForAppUpdates(true);
+        } finally {
+          checkBtn.disabled = false;
         }
       });
-      navigator.serviceWorker.register('./sw.js').then((reg) => {
-        console.log('ServiceWorker registered with scope:', reg.scope);
-        if (navigator.onLine) {
-          reg.update().catch(() => {});
-        }
-      }).catch((err) => {
-        console.warn('ServiceWorker registration failed:', err);
+    }
+
+    this.setUpdateStatusKey(navigator.onLine ? 'update_status_ready' : 'update_status_offline');
+  }
+
+  /**
+   * Tests actual reachability of GitHub Pages (bypassing SW Cache-First via HEAD)
+   * with a strict timeout and captive-portal protection.
+   * Never throws and returns immediately in Airplane Mode.
+   */
+  async checkGitHubReachable(timeoutMs = 3000) {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return { reachable: false, reason: 'offline' };
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      // HEAD requests bypass sw.js (method !== 'GET') so this tests real network / GitHub availability
+      const res = await fetch(`./sw.js?_probe=${Date.now()}`, {
+        method: 'HEAD',
+        cache: 'no-store',
+        signal: controller.signal
       });
+      if (!res.ok) {
+        return { reachable: false, reason: `http_${res.status}` };
+      }
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (ct && !ct.includes('javascript')) {
+        return { reachable: false, reason: 'captive_portal' };
+      }
+      return { reachable: true };
+    } catch (err) {
+      return {
+        reachable: false,
+        reason: err.name === 'AbortError' ? 'timeout' : 'network_error'
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Checks for PWA updates ONLY if online and GitHub is actually reachable.
+   * Never blocks app startup, UI, or offline usage when in Airplane Mode or if GitHub is down.
+   */
+  async checkForAppUpdates(manual = false) {
+    if (this.isCheckingUpdates) return;
+
+    if (!navigator.onLine) {
+      this.setUpdateStatusKey('update_status_offline');
+      if (manual) {
+        console.log('[Mise à jour] Mode avion / hors-ligne : vérification ignorée.');
+      }
+      return;
+    }
+
+    this.isCheckingUpdates = true;
+    if (manual) {
+      this.setUpdateStatusKey('update_status_checking');
+    }
+
+    try {
+      const probe = await this.checkGitHubReachable(3000);
+      if (!probe.reachable) {
+        this.setUpdateStatusKey('update_status_github_down');
+        console.warn(`[Mise à jour] GitHub indisponible (${probe.reason}) : utilisation hors-ligne maintenue sans blocage.`);
+        return;
+      }
+
+      if (!('serviceWorker' in navigator)) {
+        this.setUpdateStatusKey('update_status_uptodate');
+        return;
+      }
+
+      let reg = this.swRegistration || (await navigator.serviceWorker.getRegistration('./sw.js'));
+      if (!reg) {
+        reg = await Promise.race([
+          navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('register_timeout')), 5000))
+        ]);
+        this._watchSWRegistration(reg);
+      }
+
+      // Race reg.update() against a 5s timeout so a mid-check drop never hangs
+      await Promise.race([
+        reg.update(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('update_timeout')), 5000))
+      ]);
+
+      if (reg.waiting) {
+        this.waitingWorker = reg.waiting;
+        this.setUpdateStatusKey('update_status_available');
+        this.showUpdateBanner();
+      } else if (!reg.installing) {
+        this.setUpdateStatusKey('update_status_uptodate');
+      }
+    } catch (err) {
+      this.setUpdateStatusKey('update_status_skipped');
+      console.warn(`[Mise à jour] Vérification ignorée (${err.message}) : mode autonome maintenu.`);
+    } finally {
+      this.isCheckingUpdates = false;
+    }
+  }
+
+  _watchSWRegistration(reg) {
+    if (!reg || this.swRegistration === reg) return;
+    this.swRegistration = reg;
+
+    const hasController = Boolean(navigator.serviceWorker.controller);
+    if (reg.waiting && hasController) {
+      this.waitingWorker = reg.waiting;
+      this.setUpdateStatusKey('update_status_available');
+      this.showUpdateBanner();
+    }
+
+    reg.addEventListener('updatefound', () => {
+      const newWorker = reg.installing;
+      if (!newWorker) return;
+      newWorker.addEventListener('statechange', () => {
+        if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+          this.waitingWorker = newWorker;
+          this.setUpdateStatusKey('update_status_available');
+          this.showUpdateBanner();
+        }
+      });
+    });
+  }
+
+  async setupServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+
+    const hadController = Boolean(navigator.serviceWorker.controller);
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      // Never force-reload mid-session if offline, generating, or loading WebGPU!
+      // Notify cleanly with a non-blocking banner if an older controller was replaced.
+      if (hadController) {
+        this.setUpdateStatusKey('update_status_available');
+        this.showUpdateBanner();
+      }
+    });
+
+    if (!navigator.onLine) {
+      this.setUpdateStatusKey('update_status_offline');
+    }
+
+    try {
+      // Reuse existing registration immediately with ZERO network requests when offline or GitHub is unreachable
+      const existingReg = await navigator.serviceWorker.getRegistration('./sw.js');
+      if (existingReg) {
+        console.log('ServiceWorker active (offline-ready) with scope:', existingReg.scope);
+        this._watchSWRegistration(existingReg);
+        // Only check GitHub for updates asynchronously in background after boot
+        setTimeout(() => {
+          this.checkForAppUpdates(false);
+        }, 1500);
+        return;
+      }
+
+      // First-time visit: defer registration cleanly in Airplane Mode
+      if (!navigator.onLine) {
+        console.log('[Mise à jour] Mode avion : enregistrement ServiceWorker différé.');
+        return;
+      }
+
+      const probe = await this.checkGitHubReachable(3000);
+      if (!probe.reachable) {
+        this.setUpdateStatusKey('update_status_github_down');
+        return;
+      }
+
+      const reg = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
+      console.log('ServiceWorker registered with scope:', reg.scope);
+      this._watchSWRegistration(reg);
+      this.setUpdateStatusKey('update_status_uptodate');
+    } catch (err) {
+      console.warn('ServiceWorker setup bypassed:', err);
+      this.setUpdateStatusKey('update_status_ready');
     }
   }
 

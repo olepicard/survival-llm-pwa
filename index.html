@@ -20,7 +20,7 @@
   <link rel="apple-touch-icon" href="icons/icon-192.png">
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="css/styles.css?v=3.4">
+  <link rel="stylesheet" href="css/styles.css?v=3.5">
 </head>
 <body>
   <div id="app" class="app-layout">
@@ -29,7 +29,7 @@
       <div class="header-brand">
         <img src="icons/icon.svg" alt="Logo" class="app-logo">
         <div class="header-titles">
-          <h1>Survival LLM <small style="font-size:0.62em;opacity:0.8;font-weight:500;">v3.4</small></h1>
+          <h1>Survival LLM <small style="font-size:0.62em;opacity:0.8;font-weight:500;">v3.5</small></h1>
           <div class="header-sub">
             <span id="status-badge" class="status-badge" data-i18n="status_checking">Initialisation...</span>
             <span id="engine-mode-badge" class="badge-pill badge-primary">⚡ WebGPU In-Browser</span>
@@ -51,6 +51,15 @@
         </button>
       </div>
     </header>
+
+    <!-- Non-blocking App Update Banner (shown only when a new version is verified & downloaded online) -->
+    <div id="update-available-banner" class="update-banner" style="display: none;">
+      <span id="update-banner-text" data-i18n="update_banner_msg">🆕 Nouvelle version de Survival LLM disponible.</span>
+      <div class="update-banner-actions">
+        <button type="button" id="btn-apply-app-update" class="btn btn-sm btn-primary" data-i18n="update_apply_btn">🔄 Actualiser</button>
+        <button type="button" id="btn-dismiss-app-update" class="btn btn-sm btn-outline" title="Fermer">✕</button>
+      </div>
+    </div>
 
     <!-- Main Content Tabs -->
     <main class="app-main">
@@ -155,6 +164,13 @@
               </button>
               <button type="button" id="btn-request-persistence" class="btn btn-secondary">
                 🔒 Verrouiller la Persistance
+              </button>
+            </div>
+
+            <div class="update-status-box">
+              <span id="app-update-status" class="update-status-text">v3.5 • Prêt hors-ligne</span>
+              <button type="button" id="btn-check-updates" class="btn btn-sm btn-outline" data-i18n="update_check_btn">
+                🔄 Rechercher une mise à jour
               </button>
             </div>
           </div>
@@ -483,6 +499,6 @@
   </div>
 
   <!-- Entry Script -->
-  <script type="module" src="js/app.js?v=3.4"></script>
+  <script type="module" src="js/app.js?v=3.5"></script>
 </body>
 </html>

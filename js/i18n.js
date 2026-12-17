@@ -93,7 +93,17 @@ export const TRANSLATIONS = {
     status_offline: "Hors-ligne",
     status_checking: "Vérification...",
     status_ready: "Prêt",
-    status_airplane_ready: "Prêt pour mode avion"
+    status_airplane_ready: "Prêt pour mode avion",
+    update_check_btn: "🔄 Rechercher une mise à jour",
+    update_banner_msg: "🆕 Nouvelle version de Survival LLM disponible.",
+    update_apply_btn: "🔄 Actualiser",
+    update_status_ready: "Prêt hors-ligne",
+    update_status_offline: "✈️ Mode avion / Hors-ligne — Recherche de mise à jour ignorée (PWA autonome)",
+    update_status_checking: "🔄 Vérification de GitHub en cours (max 3s)...",
+    update_status_github_down: "⚠️ GitHub indisponible — Utilisation hors-ligne maintenue sans blocage",
+    update_status_available: "🆕 Mise à jour prête — Cliquez sur Actualiser",
+    update_status_uptodate: "✅ Application à jour",
+    update_status_skipped: "⚠️ Recherche de mise à jour ignorée — Mode autonome maintenu"
   },
   en: {
     app_title: "Survival LLM",
@@ -183,7 +193,17 @@ export const TRANSLATIONS = {
     status_offline: "Offline",
     status_checking: "Checking...",
     status_ready: "Ready",
-    status_airplane_ready: "Airplane mode ready"
+    status_airplane_ready: "Airplane mode ready",
+    update_check_btn: "🔄 Check for updates",
+    update_banner_msg: "🆕 New version of Survival LLM available.",
+    update_apply_btn: "🔄 Refresh",
+    update_status_ready: "Offline ready",
+    update_status_offline: "✈️ Airplane / Offline mode — Update check skipped (autonomous PWA)",
+    update_status_checking: "🔄 Checking GitHub reachability (max 3s)...",
+    update_status_github_down: "⚠️ GitHub unreachable — Offline mode active without blocking",
+    update_status_available: "🆕 Update ready — Click Refresh",
+    update_status_uptodate: "✅ App is up to date",
+    update_status_skipped: "⚠️ Update check skipped — Autonomous mode active"
   }
 };
 

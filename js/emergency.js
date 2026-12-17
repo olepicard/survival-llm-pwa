@@ -2,7 +2,7 @@
  * Bilingual Emergency Protocols and SOS Reflex Cards Manager v3.4
  */
 
-import { t, getLanguage } from './i18n.js?v=3.4';
+import { t, getLanguage } from './i18n.js?v=3.5';
 
 export class EmergencyManager {
   constructor(app) {

@@ -6,8 +6,8 @@
  * 3. OpenAI-compatible Local Servers (Port 8080 - PocketPal AI / LocalAI)
  */
 
-import { WebGPUEngine, WEBGPU_MODELS } from './webgpu.js?v=3.4';
-import { getLanguage } from './i18n.js?v=3.4';
+import { WebGPUEngine, WEBGPU_MODELS } from './webgpu.js?v=3.5';
+import { getLanguage } from './i18n.js?v=3.5';
 
 export class LLMClient {
   constructor() {

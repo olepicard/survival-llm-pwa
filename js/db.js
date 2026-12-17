@@ -196,9 +196,12 @@ export class GuidesDB {
       return this.cachedThemeBundles[theme][numId.toString()];
     }
 
-    // 4. Try network fetch or cache
+    // 4. Try network fetch or cache (with fast 4s timeout so unavailable GitHub never blocks reading)
     try {
-      const res = await fetch(`./data/guides_${theme}.json`);
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 4000);
+      const res = await fetch(`./data/guides_${theme}.json`, { signal: controller.signal })
+        .finally(() => clearTimeout(timeoutId));
       if (res.ok) {
         const bundle = await res.json();
         this.cachedThemeBundles[theme] = bundle;
@@ -216,7 +219,7 @@ export class GuidesDB {
         if (doc) return doc;
       }
     } catch (err) {
-      console.warn(`Mode hors-ligne: impossible de télécharger guides_${theme}.json (${err.message}). Utilisation du repli local.`);
+      console.warn(`Mode hors-ligne / GitHub indisponible: impossible de charger guides_${theme}.json (${err.message}). Repli local immédiat.`);
     }
 
     // 5. GRACEFUL FALLBACK (Eliminates "Impossible de charger le document" error)
@@ -377,10 +380,10 @@ export class GuidesDB {
       const data = await res.json();
       this.cachedThemeBundles[b.theme] = data;
 
-      // Put into CacheStorage if available
+      // Put into dedicated guides CacheStorage if available (preserved across SW updates)
       if ('caches' in window) {
         try {
-          const cache = await caches.open('survival-llm-v2.0');
+          const cache = await caches.open('survival-llm-guides-v1');
           const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
           await cache.put(url, new Response(blob, {
             headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=31536000' }

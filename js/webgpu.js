@@ -4,7 +4,7 @@
  * downloads all WebGPU resources ONCE into permanent CacheStorage, and runs 100% offline.
  */
 
-const LOCAL_WEBLLM_URL = './vendor/web-llm.js?v=3.3';
+const LOCAL_WEBLLM_URL = './vendor/web-llm.js?v=3.5';
 
 export const WEBGPU_MODELS = [
   {
